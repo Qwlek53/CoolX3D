@@ -27,7 +27,7 @@ CoolX3D is a small raycasting 3D maze renderer written in C++20 with SFML 3. It 
 ## Requirements
 
 - A C++20-compatible compiler
-- CMake 4.4 or newer
+- CMake 3.28 or newer
 - SFML 3 with the Graphics component
 
 On Debian/Ubuntu-based systems, SFML may be installed with:
@@ -56,7 +56,7 @@ cmake --build cmake-build-release
 
 ## Run
 
-Run the executable from the build directory because the game loads textures from `../assets/tex`:
+Run the executable from the build directory or project root. CMake configures the game to load textures from this project's `assets/tex` directory, regardless of the current working directory:
 
 ```bash
 cd cmake-build-debug
@@ -76,18 +76,20 @@ cd cmake-build-release
 CoolX3D/
 ├── assets/tex/       Wall and floor textures
 ├── CMakeLists.txt    CMake project and SFML configuration
-├── Constants.h       Rendering, map, and texture dimensions
-├── GameMaps.h        32 x 32 map layout
-├── Map.{h,cpp}       Map storage and lookup
-├── Player.{h,cpp}    Player position and direction
-├── Texture.{h,cpp}   Texture-sheet tile extraction
-├── main.cpp          Rendering loop and input handling
+├── src/
+│   ├── Constants.h   Rendering, map, and texture dimensions
+│   ├── GameMaps.h    32 x 32 map layout
+│   ├── Map.{h,cpp}   Map storage and lookup
+│   ├── Player.{h,cpp} Player position and direction
+│   ├── Texture.{h,cpp} Texture-sheet tile extraction
+│   ├── Color.{h,cpp} Color helpers
+│   └── main.cpp      Rendering loop and input handling
 └── LICENSE           MIT License
 ```
 
 ## Map and Textures
 
-The map layout is stored in `GameMaps.h`. Its values correspond to wall types:
+The map layout is stored in `src/GameMaps.h`. Its values correspond to wall types:
 
 - `0`: Open floor
 - `1`: Wall texture 1

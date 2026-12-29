@@ -1,9 +1,11 @@
 #include <SFML/Graphics.hpp>
+#include <iostream>
 #include "Constants.h"
 #include "Map.h"
 #include "Player.h"
 #include "Texture.h"
 #include "GameMaps.h"
+#include "Color.h"
 
 static std::uint32_t framebuffer[WIDTH * HEIGHT];
 static float newX;
@@ -29,14 +31,31 @@ int main() {
         static_cast<float>(MAP_HEIGHT / 2) * TILE_SIZE,
         0.0f, 100);
     Texture texture;
+    Color cl;
 
     sf::Image img;
-    img.loadFromFile("../assets/tex/walls.png");
+    const char *wallTexturePath = COOLX3D_ASSET_DIR "/walls.png";
+    if (!img.loadFromFile(wallTexturePath)) {
+        std::cerr << "Failed to load " << wallTexturePath << '\n';
+        return 1;
+    }
+    if (img.getSize().x < 3 * TEX_WIDTH || img.getSize().y < TEX_HEIGHT) {
+        std::cerr << "Invalid dimensions for " << wallTexturePath << '\n';
+        return 1;
+    }
     const std::uint32_t *sheet = reinterpret_cast<const std::uint32_t *>(img.getPixelsPtr());
     std::uint32_t tile[3][256];
     int sheetWidth = img.getSize().x;
     sf::Image fimg;
-    fimg.loadFromFile("../assets/tex/floors.png");
+    const char *floorTexturePath = COOLX3D_ASSET_DIR "/floors.png";
+    if (!fimg.loadFromFile(floorTexturePath)) {
+        std::cerr << "Failed to load " << floorTexturePath << '\n';
+        return 1;
+    }
+    if (fimg.getSize().x < 3 * TEX_WIDTH || fimg.getSize().y < TEX_HEIGHT) {
+        std::cerr << "Invalid dimensions for " << floorTexturePath << '\n';
+        return 1;
+    }
     const std::uint32_t *fsheet = reinterpret_cast<const std::uint32_t *>(fimg.getPixelsPtr());
     std::uint32_t ftile[3][256];
     int fsheetWidth = fimg.getSize().x;
@@ -49,8 +68,10 @@ int main() {
     }
 
     while (window.isOpen()) {
-        int col = static_cast<int>(player.getX() / TILE_SIZE);
-        int row = static_cast<int>(player.getY() / TILE_SIZE);
+        const float playerX = player.getX() / TILE_SIZE;
+        const float playerY = player.getY() / TILE_SIZE;
+        int col = static_cast<int>(playerX);
+        int row = static_cast<int>(playerY);
         dir = {cosf(playerDir), sinf(playerDir)};
 
         while (const std::optional <sf::Event>& event = window.pollEvent())
@@ -80,27 +101,30 @@ int main() {
         }
 
         float focLength = WIDTH / (2.0 * tanf(fov / 2.0f));
+        const float rayStep = fov / WIDTH;
+        const float rayStepCos = cosf(rayStep);
+        const float rayStepSin = sinf(rayStep);
+        const float rayStartAngle = playerDir - fov / 2.0f + rayStep / 2.0f;
+        float rayDirX = cosf(rayStartAngle);
+        float rayDirY = sinf(rayStartAngle);
+        const float viewDirX = cosf(playerDir);
+        const float viewDirY = sinf(playerDir);
         // DDA
         for (int x = 0; x < WIDTH; x++) {
-            float acrs = 2.0 * (x + 0.5) / WIDTH - 1.0f;
-            float angle = playerDir + acrs * fov / 2.0f;
-
             int side;
             int hit = 0;
             float dist = 0;
 
-            float rayDirX = cosf(angle);
-            float rayDirY = sinf(angle);
             float deltaDistX = (rayDirX == 0.0f) ? INFINITY : fabsf(1.0f / rayDirX);
             float deltaDistY = (rayDirY == 0.0f) ? INFINITY : fabsf(1.0f / rayDirY);
 
             float stepX = (rayDirX < 0.0f) ? -1 : 1;
             float stepY = (rayDirY < 0.0f) ? -1 : 1;
 
-            float sideX = (rayDirX < 0.0f) ? ((player.getX() / TILE_SIZE) - col) * deltaDistX
-                        : (col + 1.0 - (player.getX() / TILE_SIZE)) * deltaDistX;
-            float sideY = (rayDirY < 0.0f) ? ((player.getY() / TILE_SIZE) - row) * deltaDistY
-                        : (row + 1.0 - (player.getY() / TILE_SIZE)) * deltaDistY;
+            float sideX = (rayDirX < 0.0f) ? (playerX - col) * deltaDistX
+                        : (col + 1.0 - playerX) * deltaDistX;
+            float sideY = (rayDirY < 0.0f) ? (playerY - row) * deltaDistY
+                        : (row + 1.0 - playerY) * deltaDistY;
 
             int mapX = col;
             int mapY = row;
@@ -120,7 +144,7 @@ int main() {
                     dist = (side == 0) ? sideX - deltaDistX : sideY - deltaDistY;
                 }
             }
-            float fisheyeFix = cosf(angle - playerDir);
+            float fisheyeFix = rayDirX * viewDirX + rayDirY * viewDirY;
             float playerDist = dist * fisheyeFix;
             if (playerDist < 0.1f) playerDist = 0.1f;
             float wallHeight = focLength / playerDist;
@@ -130,8 +154,8 @@ int main() {
             if (b < 0) b = 0;
             if (b > HEIGHT) b = HEIGHT;
 
-            float wallX = (side == 0) ? ((player.getY() / TILE_SIZE) + dist * rayDirY)
-                        : ((player.getX() / TILE_SIZE) + dist * rayDirX);
+            float wallX = (side == 0) ? (playerY + dist * rayDirY)
+                        : (playerX + dist * rayDirX);
             float texStep = static_cast<float>(TEX_HEIGHT) / wallHeight;
             float texPos = (t - HEIGHT / 2.0f + wallHeight / 2.0f) * texStep;
             wallX -= floorf(wallX);
@@ -144,14 +168,14 @@ int main() {
                 texPos += texStep;
                 std::uint32_t color = tile[texNum][texY * TEX_WIDTH + texX];
                 if (side)
-                    color = (color & 0xFF000000) | (((color >> 1) & 0x7F7F7F) + ((color >> 2) & 0x3F3F3F));
+                    color = cl.shadeColor(color, 0.7);
                 framebuffer[y * WIDTH + x] = color;
             }
 
             for (int y = b; y < HEIGHT; y++) {
                 float d = (0.5f * HEIGHT) / (y - (HEIGHT / 2.0f));
-                float floorX = (player.getX() / TILE_SIZE) + d * rayDirX / fisheyeFix;
-                float floorY = (player.getY() / TILE_SIZE) + d * rayDirY / fisheyeFix;
+                float floorX = playerX + d * rayDirX / fisheyeFix;
+                float floorY = playerY + d * rayDirY / fisheyeFix;
 
                 int tx = static_cast<int>(floorX * 16) & 15;
                 int ty = static_cast<int>(floorY * 16) & 15;
@@ -159,13 +183,17 @@ int main() {
             }
             for (int y = t; y > 0; y--) {
                 float d = (0.5f * HEIGHT) / ((HEIGHT / 2.0f) - y);
-                float floorX = (player.getX() / TILE_SIZE) + d * rayDirX / fisheyeFix;
-                float floorY = (player.getY() / TILE_SIZE) + d * rayDirY / fisheyeFix;
+                float floorX = playerX + d * rayDirX / fisheyeFix;
+                float floorY = playerY + d * rayDirY / fisheyeFix;
 
                 int tx = static_cast<int>(floorX * 16) & 15;
                 int ty = static_cast<int>(floorY * 16) & 15;
                 framebuffer[y * WIDTH + x] = ftile[0][ty * 16 + tx];
             }
+
+            const float nextRayDirX = rayDirX * rayStepCos - rayDirY * rayStepSin;
+            rayDirY = rayDirX * rayStepSin + rayDirY * rayStepCos;
+            rayDirX = nextRayDirX;
         }
         // DDA END
 
@@ -185,9 +213,9 @@ int main() {
         window.draw(screenSprite);
         window.display();
 
-        // RESET FRAMEBUFFER
-        for (int i = 0; i < WIDTH * HEIGHT; i++) {
-            framebuffer[i] = 0xFF000000;
+        // RESET TOP ROW
+        for (int x = 0; x < WIDTH; x++) {
+            framebuffer[x] = 0xFF000000;
         }
     }
 }
