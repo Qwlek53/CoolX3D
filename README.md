@@ -2,7 +2,7 @@
 
 CoolX3D is a small raycasting 3D maze renderer written in C++20 with SFML 3. It uses a CPU framebuffer, digital differential analysis (DDA), and PNG texture sheets to display a textured first-person environment.
 
-![Preview of CoolX3D](assets/extra/demo.GIF)
+![Screenshot of CoolX3D](assets/extra/demo.png)
 
 ## Features
 
