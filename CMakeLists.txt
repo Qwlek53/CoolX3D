@@ -17,6 +17,8 @@ add_executable(CoolX3D src/main.cpp
         src/Texture.h
         src/Color.cpp
         src/Color.h
+        src/Entity.cpp
+        src/Entity.h
 )
 target_link_libraries(CoolX3D PRIVATE SFML::Graphics SFML::Audio)
 target_compile_definitions(CoolX3D PRIVATE COOLX3D_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/tex")

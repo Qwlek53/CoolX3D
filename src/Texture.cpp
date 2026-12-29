@@ -6,7 +6,8 @@ void Texture::getTile(int indexX, int indexY, const std::uint32_t *sheet, int sh
     int starty = indexY * TEX_HEIGHT;
     for (int i = 0; i < TEX_WIDTH; i++) {
         for (int j = 0; j < TEX_HEIGHT; j++) {
-            put[j * TEX_WIDTH + i] = sheet[(starty + j) * sheetWidth + (startx + i)];
+            const std::uint32_t pixel = sheet[(starty + j) * sheetWidth + (startx + i)];
+            put[j * TEX_WIDTH + i] = pixel;
         }
     }
 }

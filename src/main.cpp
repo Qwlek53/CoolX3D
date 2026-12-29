@@ -7,6 +7,7 @@
 #include "Texture.h"
 #include "GameMaps.h"
 #include "Color.h"
+#include "Entity.h"
 
 namespace {
     std::uint32_t framebuffer[WIDTH * HEIGHT];
@@ -18,6 +19,7 @@ namespace {
     float fov = 1.04719755f;
     float bobTimer = 0.0f;
     float camZ = 0.0f;
+    float zBuffer[WIDTH];
 }
 
 int main() {
@@ -37,6 +39,10 @@ int main() {
         0.0f, 100);
     Texture texture;
     Color cl;
+
+    std::vector<Entity> entities;
+    entities.push_back(Entity(player.getX() / TILE_SIZE + cosf(playerDir) * 2.0f, player.getY() / TILE_SIZE + sinf(playerDir) * 2.0f, 0));
+    entities.push_back(Entity(3.5f, 4.5f, 1));
 
     sf::Image img;
     const char *wallTexturePath = COOLX3D_ASSET_DIR "/walls.png";
@@ -71,6 +77,24 @@ int main() {
     for (int i = 0; i < 3; i++) {
         texture.getTile(i, 0, fsheet, fsheetWidth, ftile[i]);
     }
+
+    sf::Image spriteImg;
+    const char *wPickupPath = COOLX3D_ASSET_DIR "/weaponpickup.png";
+    if (!spriteImg.loadFromFile(wPickupPath)) {
+        std::cerr << "Failed to load " << wPickupPath << '\n';
+        return 1;
+    }
+    if (spriteImg.getSize().x < 2 * TEX_WIDTH || spriteImg.getSize().y < TEX_HEIGHT) {
+        std::cerr << "Invalid dimensions for " << wPickupPath << '\n';
+        return 1;
+    }
+    const int spriteSheetWidth = static_cast<int>(spriteImg.getSize().x);
+    const std::uint32_t *spriteSheet = reinterpret_cast<const std::uint32_t *>(spriteImg.getPixelsPtr());
+    std::uint32_t stiles[2][TEX_WIDTH * TEX_HEIGHT];
+    for (int i = 0; i < 2; i++) {
+        texture.getTile(i, 0, spriteSheet, spriteSheetWidth, stiles[i]);
+    }
+
     sf::SoundBuffer buffer;
     if (!buffer.loadFromFile("../assets/snd/break.wav")) {
         std::cerr << "Failed to load sound\n";
@@ -193,6 +217,7 @@ int main() {
             int texNum = gameMap.getMapVal(mapX, mapY) - 1;
 
             float shade = 1.0f / (1.0f + dist * 0.3);
+            zBuffer[x] = playerDist;
 
             for (int y = t; y < b; y++) {
                 int texY = static_cast<int>(texPos) & (TEX_HEIGHT - 1);
@@ -216,6 +241,7 @@ int main() {
                 std::uint32_t color = ftile[2][ty * 16 + tx];
                 framebuffer[y * WIDTH + x] = cl.shadeColor(color, fshade);
             }
+
             for (int y = t; y > 0; y--) {
                 float d = (1.0f - camZ) * focLength / (HEIGHT / 2.0f - y);
                 float floorX = playerX + d * rayDirX / fisheyeFix;
@@ -246,6 +272,9 @@ int main() {
         newX = 0.0f;
         newY = 0.0f;
 
+        const float planeX = -sinf(playerDir) * tanf(fov / 2.0f);
+        const float planeY = cosf(playerDir) * tanf(fov / 2.0f);
+        Entity::renderSprites(entities, framebuffer, zBuffer, playerX, playerY, cosf(playerDir), sinf(playerDir), planeX, planeY, camZ, stiles);
         screen.update(reinterpret_cast<const uint8_t*>(framebuffer));
         window.clear(sf::Color::Black);
         window.draw(screenSprite);
