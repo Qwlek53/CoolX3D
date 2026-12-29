@@ -9,6 +9,7 @@ private:
 public:
     int getMapVal(int indexX, int indexY) const;
     void loadMap(int map[MAP_DIMENSIONS]);
+    void setTile(int indexX, int indexY, int tile);
 };
 
 

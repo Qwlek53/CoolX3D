@@ -1,4 +1,5 @@
 #include <SFML/Graphics.hpp>
+#include <SFML/Audio.hpp>
 #include <iostream>
 #include "Constants.h"
 #include "Map.h"
@@ -7,13 +8,17 @@
 #include "GameMaps.h"
 #include "Color.h"
 
-static std::uint32_t framebuffer[WIDTH * HEIGHT];
-static float newX;
-static float newY;
-static float playerDir = 0.0f;
-static float speed = 2.0f;
-static float fov = 1.04719755f;
-static sf::Vector2<float> dir = {0.0f, 0.0f};
+namespace {
+    std::uint32_t framebuffer[WIDTH * HEIGHT];
+    float newX;
+    float newY;
+    float playerDir = 0.0f;
+    float speed = 2.0f;
+    sf::Vector2<float> dir = {0.0f, 0.0f};
+    float fov = 1.04719755f;
+    float bobTimer = 0.0f;
+    float camZ = 0.0f;
+}
 
 int main() {
     sf::RenderWindow window(sf::VideoMode({640, 480}), "CoolX3D");
@@ -44,7 +49,7 @@ int main() {
         return 1;
     }
     const std::uint32_t *sheet = reinterpret_cast<const std::uint32_t *>(img.getPixelsPtr());
-    std::uint32_t tile[3][256];
+    std::uint32_t tile[5][256];
     int sheetWidth = img.getSize().x;
     sf::Image fimg;
     const char *floorTexturePath = COOLX3D_ASSET_DIR "/floors.png";
@@ -60,12 +65,18 @@ int main() {
     std::uint32_t ftile[3][256];
     int fsheetWidth = fimg.getSize().x;
 
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 5; i++) {
         texture.getTile(i, 0, sheet, sheetWidth, tile[i]);
     }
     for (int i = 0; i < 3; i++) {
         texture.getTile(i, 0, fsheet, fsheetWidth, ftile[i]);
     }
+    sf::SoundBuffer buffer;
+    if (!buffer.loadFromFile("../assets/snd/break.wav")) {
+        std::cerr << "Failed to load sound\n";
+        return -1;
+    }
+    sf::Sound sound(buffer);
 
     while (window.isOpen()) {
         const float playerX = player.getX() / TILE_SIZE;
@@ -98,6 +109,14 @@ int main() {
         }
         if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Right)) {
             playerDir += 0.08;
+        }
+
+        if (newX != 0.0f || newY != 0.0f) {
+            bobTimer += 0.25;
+            camZ = 0.5f + sinf(bobTimer) * 0.04f;
+        } else {
+            bobTimer = 0.0f;
+            camZ = 0.5f;
         }
 
         float focLength = WIDTH / (2.0 * tanf(fov / 2.0f));
@@ -144,12 +163,22 @@ int main() {
                     dist = (side == 0) ? sideX - deltaDistX : sideY - deltaDistY;
                 }
             }
+            if (gameMap.getMapVal(mapX, mapY) == 4 || gameMap.getMapVal(mapX, mapY) == 5) {
+                if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LControl)) {
+                    gameMap.setTile(mapX, mapY, 0);
+                    sound.setVolume(80.f);
+                    sound.play();
+                }
+            }
+
             float fisheyeFix = rayDirX * viewDirX + rayDirY * viewDirY;
             float playerDist = dist * fisheyeFix;
             if (playerDist < 0.1f) playerDist = 0.1f;
             float wallHeight = focLength / playerDist;
-            float t = (HEIGHT - wallHeight) / 2.0f;
-            float b = (HEIGHT + wallHeight) / 2.0f;
+            float wallTop = HEIGHT / 2.0f - wallHeight * (1.0 - camZ);
+            float wallBottom = HEIGHT / 2.0f + wallHeight * camZ;
+            float t = wallTop;
+            float b = wallBottom;
             if (t < 0) t = 0;
             if (b < 0) b = 0;
             if (b > HEIGHT) b = HEIGHT;
@@ -157,11 +186,13 @@ int main() {
             float wallX = (side == 0) ? (playerY + dist * rayDirY)
                         : (playerX + dist * rayDirX);
             float texStep = static_cast<float>(TEX_HEIGHT) / wallHeight;
-            float texPos = (t - HEIGHT / 2.0f + wallHeight / 2.0f) * texStep;
+            float texPos = (t - wallTop) * texStep;
             wallX -= floorf(wallX);
 
             int texX = static_cast<int>(wallX * TEX_WIDTH);
             int texNum = gameMap.getMapVal(mapX, mapY) - 1;
+
+            float shade = 1.0f / (1.0f + dist * 0.3);
 
             for (int y = t; y < b; y++) {
                 int texY = static_cast<int>(texPos) & (TEX_HEIGHT - 1);
@@ -169,26 +200,33 @@ int main() {
                 std::uint32_t color = tile[texNum][texY * TEX_WIDTH + texX];
                 if (side)
                     color = cl.shadeColor(color, 0.7);
+                color = cl.shadeColor(color, shade);
                 framebuffer[y * WIDTH + x] = color;
             }
 
             for (int y = b; y < HEIGHT; y++) {
-                float d = (0.5f * HEIGHT) / (y - (HEIGHT / 2.0f));
+                float d = camZ * focLength / (y - HEIGHT / 2.0f);
                 float floorX = playerX + d * rayDirX / fisheyeFix;
                 float floorY = playerY + d * rayDirY / fisheyeFix;
 
                 int tx = static_cast<int>(floorX * 16) & 15;
                 int ty = static_cast<int>(floorY * 16) & 15;
-                framebuffer[y * WIDTH + x] = ftile[2][ty * 16 + tx];
+                float fdist = d / fisheyeFix;
+                float fshade = 1.0f / (1.0f + fdist * 0.3);
+                std::uint32_t color = ftile[2][ty * 16 + tx];
+                framebuffer[y * WIDTH + x] = cl.shadeColor(color, fshade);
             }
             for (int y = t; y > 0; y--) {
-                float d = (0.5f * HEIGHT) / ((HEIGHT / 2.0f) - y);
+                float d = (1.0f - camZ) * focLength / (HEIGHT / 2.0f - y);
                 float floorX = playerX + d * rayDirX / fisheyeFix;
                 float floorY = playerY + d * rayDirY / fisheyeFix;
 
                 int tx = static_cast<int>(floorX * 16) & 15;
                 int ty = static_cast<int>(floorY * 16) & 15;
-                framebuffer[y * WIDTH + x] = ftile[0][ty * 16 + tx];
+                float fdist = d / fisheyeFix;
+                float fshade = 1.0f / (1.0f + fdist * 0.3);
+                std::uint32_t color = ftile[0][ty * 16 + tx];
+                framebuffer[y * WIDTH + x] = cl.shadeColor(color, fshade);
             }
 
             const float nextRayDirX = rayDirX * rayStepCos - rayDirY * rayStepSin;

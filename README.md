@@ -2,6 +2,8 @@
 
 CoolX3D is a small raycasting 3D maze renderer written in C++20 with SFML 3. It uses a CPU framebuffer, digital differential analysis (DDA), and PNG texture sheets to display a textured first-person environment.
 
+![Preview of CoolX3D](assets/extra/demo.GIF)
+
 ## Features
 
 - First-person raycasting renderer
@@ -9,6 +11,7 @@ CoolX3D is a small raycasting 3D maze renderer written in C++20 with SFML 3. It 
 - 32 x 32 tile-based map
 - Fisheye correction
 - Collision detection against map walls
+- Breakable secret-room walls
 - 320 x 240 internal framebuffer scaled to a 640 x 480 SFML window
 - 60 FPS frame limit
 
@@ -22,6 +25,7 @@ CoolX3D is a small raycasting 3D maze renderer written in C++20 with SFML 3. It 
 | D | Strafe right |
 | Left Arrow | Turn left |
 | Right Arrow | Turn right |
+| Left Ctrl | Break a nearby secret wall |
 | Window close button | Exit |
 
 ## Requirements
@@ -95,6 +99,9 @@ The map layout is stored in `src/GameMaps.h`. Its values correspond to wall type
 - `1`: Wall texture 1
 - `2`: Wall texture 2
 - `3`: Wall texture 3
+- `4` and `5`: Breakable secret-room walls
+
+Look directly at a breakable wall from close range and hold Left Ctrl to open it.
 
 Wall tiles are read from `assets/tex/walls.png`, and floor/ceiling tiles are read from `assets/tex/floors.png`.
 
