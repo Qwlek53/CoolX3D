@@ -242,7 +242,7 @@ int main() {
                 framebuffer[y * WIDTH + x] = cl.shadeColor(color, fshade);
             }
 
-            for (int y = t; y > 0; y--) {
+            for (int y = t; y >= 0; y--) {
                 float d = (1.0f - camZ) * focLength / (HEIGHT / 2.0f - y);
                 float floorX = playerX + d * rayDirX / fisheyeFix;
                 float floorY = playerY + d * rayDirY / fisheyeFix;
